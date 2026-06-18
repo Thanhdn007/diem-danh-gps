@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Điểm danh</title>
+<style>
+  :root{
+    --ink:#1c2b24;
+    --paper:#f6f3ea;
+    --moss:#39594a;
+    --moss-deep:#243d32;
+    --bad:#a8392a;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height:100vh;
+  }
+  .shell{
+    max-width:440px;
+    margin:0 auto;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+  }
+  .header{
+    background:var(--moss-deep);
+    color:#fcf9f0;
+    padding:40px 24px 30px;
+    text-align:center;
+  }
+  .header .crest{
+    font-size:11px;
+    letter-spacing:2px;
+    text-transform:uppercase;
+    opacity:0.7;
+    margin-bottom:10px;
+  }
+  .header h1{
+    font-family:Georgia,serif;
+    font-size:22px;
+    margin:0;
+  }
+  .body{
+    flex:1;
+    padding:30px 24px;
+  }
+  .status-card{
+    text-align:center;
+    padding:34px 18px;
+  }
+  .status-icon{
+    width:60px;height:60px;
+    border-radius:50%;
+    margin:0 auto 20px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:28px;
+  }
+  .status-icon.bad{background:#f5e1dc; color:var(--bad);}
+  .status-title{font-size:18px; font-weight:700; margin-bottom:10px;}
+  .status-detail{font-size:14px; color:#6b6b5e; line-height:1.6;}
+  button, a.btn{
+    font-family:inherit;
+    font-size:15px;
+    font-weight:600;
+    border:none;
+    border-radius:3px;
+    padding:14px 22px;
+    cursor:pointer;
+    display:inline-block;
+    text-decoration:none;
+  }
+  .btn-primary{
+    background:var(--moss-deep);
+    color:#fcf9f0;
+  }
+  .spinner{
+    width:32px;height:32px;
+    border:3px solid #d8e0da;
+    border-top-color:var(--moss);
+    border-radius:50%;
+    animation:spin 0.8s linear infinite;
+    margin:0 auto;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="header">
+    <div class="crest">TRƯỜNG ĐẠI HỌC KIẾN TRÚC ĐÀ NẴNG</div>
+    <h1>Điểm danh buổi học</h1>
+  </div>
+  <div class="body" id="body-content">
+    <div class="status-card">
+      <div class="spinner"></div>
+      <div class="status-title" style="margin-top:20px;">Đang chuyển đến trang điểm danh…</div>
+      <div class="status-detail">Vui lòng cho phép truy cập vị trí (GPS) khi được hỏi.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- Cấu hình ----------
+const GOOGLE_FORM_BASE = "https://docs.google.com/forms/d/e/1FAIpQLSc8SFt1kx_9iH2HSA2mCZBgtPvI0C_ur5lXsddt-lkWO15zTw/viewform";
+const ENTRY_GPS = "entry.388523928"; // Entry ID của câu "Tọa độ GPS" trong Form
+
+function detectInAppBrowser(){
+  const ua = navigator.userAgent || navigator.vendor || "";
+  if(/Zalo/i.test(ua)) return "Zalo";
+  if(/FBAN|FBAV|FB_IAB|Messenger/i.test(ua)) return "Facebook/Messenger";
+  if(/Instagram/i.test(ua)) return "Instagram";
+  if(/\bLine\//i.test(ua)) return "Line";
+  return null;
+}
+
+const bodyEl = document.getElementById('body-content');
+
+function showInAppBrowserWarning(appName){
+  const currentUrl = window.location.href;
+  bodyEl.innerHTML = `
+    <div class="status-card">
+      <div class="status-icon bad">⚠</div>
+      <div class="status-title">Cần mở bằng trình duyệt</div>
+      <div class="status-detail">
+        Bạn đang mở liên kết này trong ứng dụng ${appName}, ứng dụng này thường không cho phép truy cập định vị (GPS).
+        <br><br>
+        Vui lòng chọn <strong>"Mở bằng trình duyệt"</strong> ở góc trên bên phải của ${appName}, hoặc chạm giữ liên kết và chọn "Mở trong trình duyệt khác".
+      </div>
+      <button class="btn-primary" style="margin-top:20px;" onclick="window.open('${currentUrl}', '_blank')">Mở bằng trình duyệt</button>
+    </div>
+  `;
+}
+
+function showLoading(){
+  bodyEl.innerHTML = `
+    <div class="status-card">
+      <div class="spinner"></div>
+      <div class="status-title" style="margin-top:20px;">Đang chuyển đến trang điểm danh…</div>
+      <div class="status-detail">Vui lòng cho phép truy cập vị trí (GPS) khi được hỏi.</div>
+    </div>
+  `;
+}
+
+function showError(message){
+  bodyEl.innerHTML = `
+    <div class="status-card">
+      <div class="status-icon bad">✕</div>
+      <div class="status-title">Không thể điểm danh</div>
+      <div class="status-detail">${message}</div>
+      <button class="btn-primary" style="margin-top:20px;" onclick="startLocationFlow()">Thử lại</button>
+    </div>
+  `;
+}
+
+function goToFormWithLocation(lat, lng){
+  const coordString = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+  const url = new URL(GOOGLE_FORM_BASE);
+  url.searchParams.set('usp', 'pp_url');
+  url.searchParams.set(ENTRY_GPS, coordString);
+  window.location.replace(url.toString());
+}
+
+function startLocationFlow(){
+  showLoading();
+
+  if(!navigator.geolocation){
+    showError("Trình duyệt của bạn không hỗ trợ định vị (GPS). Bạn cần dùng một trình duyệt hỗ trợ GPS (Chrome, Safari...) để điểm danh.");
+    return;
+  }
+
+  let resolved = false;
+  const fallbackTimer = setTimeout(() => {
+    if(!resolved){
+      resolved = true;
+      showError("Không nhận được phản hồi vị trí trong thời gian quy định. Vui lòng kiểm tra GPS/định vị đã được mở trên thiết bị và thử lại.");
+    }
+  }, 10000);
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      if(resolved) return;
+      resolved = true;
+      clearTimeout(fallbackTimer);
+      goToFormWithLocation(pos.coords.latitude, pos.coords.longitude);
+    },
+    (err) => {
+      if(resolved) return;
+      resolved = true;
+      clearTimeout(fallbackTimer);
+      showError("Bạn cần cho phép truy cập vị trí (GPS) để có thể điểm danh. Vui lòng bấm \"Thử lại\" và chọn \"Cho phép\" khi trình duyệt hỏi quyền truy cập vị trí.");
+    },
+    { enableHighAccuracy: true, timeout: 9000, maximumAge: 0 }
+  );
+}
+
+const inAppBrowser = detectInAppBrowser();
+if(inAppBrowser){
+  showInAppBrowserWarning(inAppBrowser);
+} else {
+  startLocationFlow();
+}
+</script>
+</body>
+</html>
